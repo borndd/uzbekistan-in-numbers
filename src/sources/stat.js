@@ -8,19 +8,20 @@ const { REGIONS, COUNTRY_SOATO } = require('../regions');
 const BASE = 'https://api.siat.stat.uz/media/uploads/sdmx/sdmx_data_';
 
 // What we show. "digits" = decimals on screen.
+// "multiply": the source counts in thousands (39 023.6 = 39 023 600 people), we store full numbers.
 const INDICATORS = [
-  { key: 'population', id: 246, digits: 1,
+  { key: 'population', id: 246, digits: 0, multiply: 1000,
     label: { en: 'Population', uz: 'Aholi soni', ru: 'Население' },
-    unit: { en: 'thousand people', uz: 'ming kishi', ru: 'тыс. человек' } },
-  { key: 'urban', id: 244, digits: 1, hidden: true,
+    unit: { en: 'people', uz: 'kishi', ru: 'человек' } },
+  { key: 'urban', id: 244, digits: 0, multiply: 1000, hidden: true,
     label: { en: 'Urban population', uz: 'Shahar aholisi', ru: 'Городское население' },
-    unit: { en: 'thousand people', uz: 'ming kishi', ru: 'тыс. человек' } },
+    unit: { en: 'people', uz: 'kishi', ru: 'человек' } },
   { key: 'density', id: 4519, digits: 1,
     label: { en: 'Population density', uz: 'Aholi zichligi', ru: 'Плотность населения' },
     unit: { en: 'people per km²', uz: 'kishi / km²', ru: 'чел. на км²' } },
-  { key: 'grpPerCapita', id: 660, digits: 0,
+  { key: 'grpPerCapita', id: 660, digits: 0, multiply: 1000,
     label: { en: 'GRP per person', uz: 'Aholi jon boshiga YaHM', ru: 'ВРП на душу населения' },
-    unit: { en: 'thousand soums', uz: 'ming so‘m', ru: 'тыс. сумов' } },
+    unit: { en: 'soums', uz: 'so‘m', ru: 'сумов' } },
 ];
 
 // "2026", "2026-Q1" -> sortable period keys
@@ -65,13 +66,15 @@ function findRow(rows, region) {
 
 function summary(row, indicator) {
   if (!row || row.series.length === 0) return null;
-  const last = row.series[row.series.length - 1];
-  const prev = row.series.length > 1 ? row.series[row.series.length - 2] : null;
+  const k = indicator.multiply || 1;
+  const series = row.series.map(p => ({ period: p.period, value: p.value * k }));
+  const last = series[series.length - 1];
+  const prev = series.length > 1 ? series[series.length - 2] : null;
   return {
     value: last.value,
     period: last.period,
     change: prev ? (last.value - prev.value) / prev.value : null,   // vs. the previous period
-    series: row.series.slice(-12),
+    series: series.slice(-12),
     digits: indicator.digits,
   };
 }

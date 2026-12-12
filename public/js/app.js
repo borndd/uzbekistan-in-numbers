@@ -31,6 +31,14 @@
     v = Number(v.toFixed(digits)) || 0;          // no "-0"
     return new Intl.NumberFormat(LOCALE[state.lang], { minimumFractionDigits: 0, maximumFractionDigits: digits }).format(v);
   }
+  // big numbers in words: 39 023 600 -> "39.0 million" (en), "39,0 mln" (uz), "39,0 млн" (ru)
+  function big(v, digits = 0) {
+    if (v == null || !Number.isFinite(v)) return '—';
+    const a = Math.abs(v);
+    if (a >= 1e9) return num(v / 1e9, 1) + ' ' + t('billion');
+    if (a >= 1e6) return num(v / 1e6, 1) + ' ' + t('million');
+    return num(v, digits);
+  }
   const pct = v => num(Math.abs(v * 100), 1) + '%';
   function time(iso) {
     return new Date(iso).toLocaleString(LOCALE[state.lang], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -166,7 +174,7 @@
       $('countryValue').textContent = tk ? `${num(tk.temp)}°C` : '—';
       $('countryLabel').textContent = t('weatherNow', { city: L(tk && tk.city) });
     } else {
-      $('countryValue').textContent = cs ? num(cs.value, ind.digits) : '—';
+      $('countryValue').textContent = cs ? big(cs.value, ind.digits) : '—';
       $('countryLabel').textContent = cs ? t('countryLabel', { label: L(ind.label), unit: L(ind.unit), period: cs.period }) : t('noData');
     }
 
@@ -193,7 +201,7 @@
     const sel = svg.querySelector('path.selected');
     if (sel) svg.insertBefore(sel, svg.querySelector('text'));
 
-    $('legend').innerHTML = `<span>${num(min, ind.digits)}</span><span class="bar" style="background:linear-gradient(90deg,${stops.join(',')})"></span><span>${num(max, ind.digits)} ${esc(L(ind.unit))}</span>`;
+    $('legend').innerHTML = `<span>${big(min, ind.digits)}</span><span class="bar" style="background:linear-gradient(90deg,${stops.join(',')})"></span><span>${big(max, ind.digits)} ${esc(L(ind.unit))}</span>`;
   }
 
   function showTooltip(e) {
@@ -204,7 +212,7 @@
     if (!r) return;
     const ind = currentIndicator();
     const box = $('map').parentElement.getBoundingClientRect();
-    tip.innerHTML = `<strong>${esc(L(r.names))}</strong>${num(valueOf(r, ind.key), ind.digits)} ${esc(L(ind.unit))}`;
+    tip.innerHTML = `<strong>${esc(L(r.names))}</strong>${big(valueOf(r, ind.key), ind.digits)} ${esc(L(ind.unit))}`;
     tip.style.left = (e.clientX - box.left) + 'px';
     tip.style.top = (e.clientY - box.top) + 'px';
     tip.hidden = false;
@@ -226,7 +234,7 @@
       if (!s) return `<div class="stat"><span class="name">${esc(L(ind.label))}</span><span class="value">${esc(t('noData'))}</span></div>`;
       const change = s.change != null && s.series && s.series.length > 1
         ? `<span class="change ${s.change >= 0 ? 'up' : 'down'}">${esc(t('vsPrev', { sign: s.change >= 0 ? '+' : '−', pct: pct(s.change), prev: s.series[s.series.length - 2].period }))}</span>` : '';
-      return `<div class="stat"><span class="name">${esc(L(ind.label))}<br><small>${esc(L(ind.unit))}, ${esc(s.period)}</small></span><span class="value">${num(s.value, ind.digits)}</span>${change}</div>`;
+      return `<div class="stat"><span class="name">${esc(L(ind.label))}<br><small>${esc(L(ind.unit))}, ${esc(s.period)}</small></span><span class="value">${big(s.value, ind.digits)}</span>${change}</div>`;
     }).join('');
     const now = w ? `<div class="now"><span class="icon">${icon(w.code, w.isDay)}</span><span>${esc(t('weatherNow', { city: L(w.city) }))}: <strong>${num(w.temp)}°C</strong>, ${esc(wmoText(w.code))}</span></div>` : '';
     panel.innerHTML = `<h2>${esc(L(r.names))}</h2><p class="capital">${esc(t('capital', { city: L(r.capital) }))}</p>${stats}${now}
@@ -250,7 +258,7 @@
       return `<li data-iso="${r.iso}" class="${r.iso === state.selected ? 'selected' : ''}" tabindex="0">
         <span class="rname">${esc(L(r.names))}</span>
         <span class="track"><span class="fill" style="width:${width.toFixed(1)}%;background:${scale(stops, 0.35 + 0.65 * width / 100)}"></span></span>
-        <span class="rvalue">${num(v, ind.digits)}</span></li>`;
+        <span class="rvalue">${big(v, ind.digits)}</span></li>`;
     }).join('');
   }
 
@@ -268,8 +276,8 @@
       const ratio = av && bv ? Math.max(av, bv) / Math.min(av, bv) : null;
       const note = ratio && ratio >= 1.05 ? `<span class="ratio">${esc(t('timesMore', { x: num(ratio, 1) }))}</span>` : '';
       return `<tr><td>${esc(L(ind.label))}<br><small>${esc(L(ind.unit))}</small></td>
-        <td class="${av != null && bv != null && av > bv ? 'win' : ''}">${num(av, ind.digits)}${av > bv ? note : ''}</td>
-        <td class="${av != null && bv != null && bv > av ? 'win' : ''}">${num(bv, ind.digits)}${bv > av ? note : ''}</td></tr>`;
+        <td class="${av != null && bv != null && av > bv ? 'win' : ''}">${big(av, ind.digits)}${av > bv ? note : ''}</td>
+        <td class="${av != null && bv != null && bv > av ? 'win' : ''}">${big(bv, ind.digits)}${bv > av ? note : ''}</td></tr>`;
     }).join('');
     $('cmpTable').innerHTML = `<thead><tr><th></th><th>${esc(L(A.names))}</th><th>${esc(L(B.names))}</th></tr></thead><tbody>${rows}</tbody>`;
     const pa = A.indicators.population, pb = B.indicators.population;
@@ -363,10 +371,10 @@
       data: { labels, datasets: sets.map(s => ({ label: s.label, data: s.data, borderColor: s.color, backgroundColor: s.color + '22', fill: sets.length === 1, tension: 0.3, pointRadius: small ? 0 : 3, borderWidth: 2.5, spanGaps: true })) },
       options: {
         responsive: true, maintainAspectRatio: false, animation: { duration: 400 },
-        plugins: { legend: { display: sets.length > 1 }, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${num(c.parsed.y, 2)}` } } },
+        plugins: { legend: { display: sets.length > 1 }, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${c.parsed.y >= 1e6 ? big(c.parsed.y) : num(c.parsed.y, 2)}` } } },
         scales: {
           x: { grid: { display: false }, ticks: { maxTicksLimit: small ? 4 : 10, color: '#5B6680' } },
-          y: { grid: { color: '#E3E8EE' }, ticks: { color: '#5B6680', callback: v => num(v) } },
+          y: { grid: { color: '#E3E8EE' }, ticks: { color: '#5B6680', callback: v => Math.abs(v) >= 1e6 ? big(v) : num(v) } },
         },
       },
     });
