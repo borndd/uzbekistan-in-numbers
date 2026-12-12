@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Uzbekistan in Numbers</title>
+  <meta name="description" content="Regions, exchange rates and weather of Uzbekistan from official open data.">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 40 40" aria-hidden="true">
+        <circle cx="20" cy="20" r="18" fill="#1F3F8F"/>
+        <circle cx="20" cy="20" r="11" fill="none" stroke="#1E9AA0" stroke-width="4"/>
+        <circle cx="20" cy="20" r="4" fill="#E0A12E"/>
+      </svg>
+      <div>
+        <h1 data-i18n="title">Uzbekistan in Numbers</h1>
+        <p class="tagline" data-i18n="tagline">Regions, money and weather from official open data</p>
+      </div>
+    </div>
+    <div class="top-right">
+      <span class="demo" id="demoBadge" hidden data-i18n="demo">Demo data</span>
+      <div class="lang" role="group" aria-label="Language">
+        <button type="button" data-lang="en">EN</button>
+        <button type="button" data-lang="uz">UZ</button>
+        <button type="button" data-lang="ru">RU</button>
+      </div>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="map" data-i18n="tabMap">Map</button>
+    <button role="tab" data-tab="compare" data-i18n="tabCompare">Compare</button>
+    <button role="tab" data-tab="rates" data-i18n="tabRates">Exchange rates</button>
+    <button role="tab" data-tab="weather" data-i18n="tabWeather">Weather</button>
+  </nav>
+
+  <main>
+    <!-- MAP -->
+    <section id="tab-map" class="tab" role="tabpanel">
+      <div class="map-head">
+        <div class="country-figure">
+          <span class="big-number" id="countryValue">—</span>
+          <span class="big-label" id="countryLabel"></span>
+        </div>
+        <div class="chips" id="indicatorChips" role="radiogroup"></div>
+      </div>
+      <div class="map-layout">
+        <figure class="map-wrap">
+          <svg id="map" role="img" aria-label="Map of Uzbekistan's regions"></svg>
+          <div class="tooltip" id="tooltip" hidden></div>
+          <figcaption class="legend" id="legend"></figcaption>
+        </figure>
+        <aside class="panel" id="regionPanel">
+          <p class="hint" data-i18n="pickRegion">Choose a region on the map to see its numbers.</p>
+        </aside>
+      </div>
+      <h2 class="section-title" id="rankingTitle"></h2>
+      <ol class="ranking" id="ranking"></ol>
+    </section>
+
+    <!-- COMPARE -->
+    <section id="tab-compare" class="tab" role="tabpanel" hidden>
+      <div class="compare-pick">
+        <select id="cmpA" aria-label="First region"></select>
+        <button type="button" class="swap" id="cmpSwap" data-i18n-title="swap" title="Swap">⇄</button>
+        <select id="cmpB" aria-label="Second region"></select>
+      </div>
+      <table class="compare-table" id="cmpTable"></table>
+      <h2 class="section-title" data-i18n="popOverTime">Population over the years</h2>
+      <div class="chart-box"><canvas id="cmpChart"></canvas></div>
+    </section>
+
+    <!-- RATES -->
+    <section id="tab-rates" class="tab" role="tabpanel" hidden>
+      <p class="sub" id="ratesDate"></p>
+      <div class="rate-cards" id="rateCards"></div>
+      <div class="rates-layout">
+        <div class="converter">
+          <h2 class="section-title" data-i18n="converter">Converter</h2>
+          <label><span data-i18n="amount">Amount</span>
+            <input type="number" id="convAmount" value="100" min="0" step="any" inputmode="decimal">
+          </label>
+          <label><span data-i18n="currency">Currency</span>
+            <select id="convCcy"></select>
+          </label>
+          <div class="conv-result" id="convResult"></div>
+          <div class="conv-result small" id="convBack"></div>
+        </div>
+        <div class="history">
+          <h2 class="section-title" id="historyTitle"></h2>
+          <div class="chart-box"><canvas id="rateChart"></canvas></div>
+          <p class="note" id="historyNote"></p>
+        </div>
+      </div>
+      <h2 class="section-title" data-i18n="allRates">All currencies</h2>
+      <input type="search" id="rateSearch" class="search" data-i18n-placeholder="search" placeholder="Find a currency">
+      <table class="rates-table" id="ratesTable"></table>
+    </section>
+
+    <!-- WEATHER -->
+    <section id="tab-weather" class="tab" role="tabpanel" hidden>
+      <p class="sub" id="weatherUpdated"></p>
+      <div class="weather-grid" id="weatherGrid"></div>
+    </section>
+
+    <p class="error" id="error" hidden></p>
+  </main>
+
+  <footer class="foot">
+    <p id="sources"></p>
+  </footer>
+
+  <script src="vendor/chart.js/chart.umd.min.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

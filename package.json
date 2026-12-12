@@ -1,0 +1,26 @@
+{
+  "name": "uzbekistan-in-numbers",
+  "version": "1.0.0",
+  "description": "Regions, exchange rates and weather of Uzbekistan from official open data (EN/UZ/RU).",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "demo": "node server.js --demo",
+    "test": "node --test test/*.test.js"
+  },
+  "keywords": [
+    "uzbekistan",
+    "open-data",
+    "express",
+    "statistics"
+  ],
+  "author": "Diyorbek Ismoilov",
+  "license": "MIT",
+  "dependencies": {
+    "chart.js": "^4.6.3",
+    "express": "^4.22.3"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
