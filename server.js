@@ -36,7 +36,8 @@ function api(key, ttl, loader) {
   };
 }
 
-app.get('/api/regions', api('regions', 12 * HOUR, loadRegions));
+// bump the version when the shape of the saved data changes, so old saved files are not used
+app.get('/api/regions', api('regions-v2', 12 * HOUR, loadRegions));
 app.get('/api/rates', api('rates', HOUR, loadRates));
 app.get('/api/weather', api('weather', 15 * 60 * 1000, loadWeather));
 app.get('/api/health', (req, res) => res.json({ ok: true, demo: DEMO }));
