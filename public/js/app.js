@@ -14,6 +14,10 @@
     selected: null,
     cmpA: 'UZ-TK', cmpB: 'UZ-SA',
     ccy: 'USD',
+    period: null,            // year shown on the map (null = latest)
+    playing: null,           // timer while the time slider plays
+    allDistricts: false,
+    ccySet: ['USD', 'EUR', 'RUB'],
     regions: null, rates: null, weather: null, geo: null,
   };
   const charts = {};
@@ -45,6 +49,9 @@
   }
   function dateText(iso) {
     return iso ? new Date(iso + 'T12:00:00').toLocaleDateString(LOCALE[state.lang], { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+  }
+  function dateShort(iso) {
+    return new Date(iso + 'T12:00:00').toLocaleDateString(LOCALE[state.lang], { day: 'numeric', month: 'short' });
   }
   function esc(s) { return String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
@@ -105,7 +112,7 @@
     $('sources').innerHTML = (demo ? `<strong>${esc(t('demoSources'))}</strong><br>` : '') + t('sources');
 
     if (state.regions && state.geo) renderMap();
-    if (state.regions) { renderPanel(); renderRanking(); renderCompare(); }
+    if (state.regions) { renderPanel(); renderRanking(); renderCompare(); renderFacts(); }
     if (state.rates) renderRates();
     if (state.weather) renderWeather();
   }
@@ -113,18 +120,36 @@
   // ---------- map ----------
   function indicatorList() {
     const list = state.regions.indicators.map(i => ({ ...i }));
-    if (state.weather) list.push({ key: 'temp', label: { en: I18N.en.weatherLayer, uz: I18N.uz.weatherLayer, ru: I18N.ru.weatherLayer }, unit: { en: '°C', uz: '°C', ru: '°C' }, digits: 0 });
+    if (state.weather) list.push({ key: 'temp', live: true, label: { en: I18N.en.weatherLayer, uz: I18N.uz.weatherLayer, ru: I18N.ru.weatherLayer }, unit: { en: '°C', uz: '°C', ru: '°C' }, digits: 0 });
+    if (state.weather && state.weather.cities.some(c => c.air)) list.push({ key: 'air', live: true, label: { en: I18N.en.airLayer, uz: I18N.uz.airLayer, ru: I18N.ru.airLayer }, unit: { en: 'US AQI', uz: 'US AQI', ru: 'US AQI' }, digits: 0 });
     return list;
   }
   function currentIndicator() { return indicatorList().find(i => i.key === state.indicator) || indicatorList()[0]; }
-  function valueOf(region, key) {
-    if (key === 'temp') {
+  function valueOf(region, key, period = state.period) {
+    if (key === 'temp' || key === 'air') {
       const w = state.weather && state.weather.cities.find(c => c.iso === region.iso);
-      return w ? w.temp : null;
+      if (!w) return null;
+      return key === 'temp' ? w.temp : (w.air ? w.air.aqi : null);
     }
     const s = region.indicators[key];
-    return s ? s.value : null;
+    if (!s) return null;
+    if (period) { const p = s.series && s.series.find(x => x.period === period); return p ? p.value : null; }
+    return s.value;
   }
+
+  // all years / quarters that the regions have for this indicator, in order
+  function periodsOf(key) {
+    const set = new Set();
+    state.regions.regions.forEach(r => { const s = r.indicators[key]; if (s && s.series) s.series.forEach(p => set.add(p.period)); });
+    return [...set].sort();
+  }
+
+  // AQI 0-50 good ... 300+ hazardous (US EPA levels)
+  function aqiLevel(aqi) {
+    const i = aqi <= 50 ? 0 : aqi <= 100 ? 1 : aqi <= 150 ? 2 : aqi <= 200 ? 3 : aqi <= 300 ? 4 : 5;
+    return { label: t('aqiLevels')[i], color: ['#7ED3A6', '#F3D36B', '#F2A65A', '#E5735C', '#B5689E', '#8C4A5E'][i] };
+  }
+  const AIR_STOPS = ['#7ED3A6', '#F3D36B', '#F2A65A', '#E5735C', '#B5689E'];
   const regionByIso = iso => state.regions.regions.find(r => r.iso === iso);
 
   let projected = null;
@@ -163,6 +188,9 @@
   function renderMap() {
     const ind = currentIndicator();
     state.indicator = ind.key;
+    const periods = ind.live ? [] : periodsOf(ind.key);
+    if (state.period && !periods.includes(state.period)) state.period = null;
+    renderTimeline(periods);
     // chips
     $('indicatorChips').innerHTML = indicatorList().map(i =>
       `<button type="button" role="radio" aria-checked="${i.key === ind.key}" data-ind="${i.key}">${esc(L(i.label))}</button>`).join('');
@@ -173,16 +201,25 @@
       const tk = state.weather.cities.find(c => c.iso === 'UZ-TK');
       $('countryValue').textContent = tk ? `${num(tk.temp)}°C` : '—';
       $('countryLabel').textContent = t('weatherNow', { city: L(tk && tk.city) });
+    } else if (ind.key === 'air') {
+      const tk = state.weather.cities.find(c => c.iso === 'UZ-TK');
+      $('countryValue').textContent = tk && tk.air ? `AQI ${num(tk.air.aqi)}` : '—';
+      $('countryLabel').textContent = tk && tk.air ? `${L(tk.city)}: ${aqiLevel(tk.air.aqi).label}` : t('noData');
     } else {
-      $('countryValue').textContent = cs ? big(cs.value, ind.digits) : '—';
-      $('countryLabel').textContent = cs ? t('countryLabel', { label: L(ind.label), unit: L(ind.unit), period: cs.period }) : t('noData');
+      const cp = cs && state.period ? (cs.series || []).find(p => p.period === state.period) : null;
+      const shown = state.period ? cp : cs;
+      $('countryValue').textContent = shown ? big(shown.value, ind.digits) : '—';
+      $('countryLabel').textContent = shown ? t('countryLabel', { label: L(ind.label), unit: L(ind.unit), period: shown.period }) : t('noData');
     }
 
     // map
     const { W, H, shapes } = project();
-    const values = state.regions.regions.map(r => valueOf(r, ind.key)).filter(v => v != null);
+    // with the time slider, the colours use the range of ALL years, so you can see change over time
+    const values = (periods.length > 1
+      ? state.regions.regions.flatMap(r => periods.map(p => valueOf(r, ind.key, p)))
+      : state.regions.regions.map(r => valueOf(r, ind.key))).filter(v => v != null);
     const min = Math.min(...values), max = Math.max(...values);
-    const stops = ind.key === 'temp' ? TEMP_STOPS : DATA_STOPS;
+    const stops = ind.key === 'temp' ? TEMP_STOPS : ind.key === 'air' ? AIR_STOPS : DATA_STOPS;
     // Tashkent city is tiny and extreme on density: use a log scale so other regions still differ
     const useLog = ind.key === 'density' && min > 0;
     const pos = v => useLog ? (Math.log(v) - Math.log(min)) / ((Math.log(max) - Math.log(min)) || 1) : (v - min) / ((max - min) || 1);
@@ -202,6 +239,43 @@
     if (sel) svg.insertBefore(sel, svg.querySelector('text'));
 
     $('legend').innerHTML = `<span>${big(min, ind.digits)}</span><span class="bar" style="background:linear-gradient(90deg,${stops.join(',')})"></span><span>${big(max, ind.digits)} ${esc(L(ind.unit))}</span>`;
+  }
+
+  function renderTimeline(periods) {
+    const box = $('timeline');
+    box.hidden = periods.length < 2;
+    if (box.hidden) { stopPlaying(); return; }
+    const idx = state.period ? periods.indexOf(state.period) : periods.length - 1;
+    const range = $('period');
+    range.max = String(periods.length - 1);
+    range.value = String(idx);
+    range.dataset.periods = periods.join(',');
+    $('periodLabel').textContent = periods[idx];
+    $('play').textContent = state.playing ? '❚❚' : '▶';
+    $('play').setAttribute('aria-label', t(state.playing ? 'pause' : 'play'));
+  }
+
+  function setPeriod(i) {
+    const periods = $('period').dataset.periods.split(',');
+    state.period = i >= periods.length - 1 ? null : periods[i];
+    renderMap(); renderRanking();
+  }
+
+  function stopPlaying() { if (state.playing) { clearInterval(state.playing); state.playing = null; } }
+
+  // Play: go through the years one by one (from the start if we are at the latest year)
+  function togglePlay() {
+    if (state.playing) { stopPlaying(); renderMap(); return; }
+    const periods = $('period').dataset.periods.split(',');
+    const last = periods.length - 1;
+    let i = state.period ? periods.indexOf(state.period) : last;
+    i = i >= last ? 0 : i + 1;
+    state.playing = setInterval(() => {
+      i++;
+      if (i >= last) stopPlaying();
+      setPeriod(Math.min(i, last));
+    }, 900);
+    setPeriod(i);
   }
 
   function showTooltip(e) {
@@ -236,23 +310,76 @@
         ? `<span class="change ${s.change >= 0 ? 'up' : 'down'}">${esc(t('vsPrev', { sign: s.change >= 0 ? '+' : '−', pct: pct(s.change), prev: s.series[s.series.length - 2].period }))}</span>` : '';
       return `<div class="stat"><span class="name">${esc(L(ind.label))}<br><small>${esc(L(ind.unit))}, ${esc(s.period)}</small></span><span class="value">${big(s.value, ind.digits)}</span>${change}</div>`;
     }).join('');
-    const now = w ? `<div class="now"><span class="icon">${icon(w.code, w.isDay)}</span><span>${esc(t('weatherNow', { city: L(w.city) }))}: <strong>${num(w.temp)}°C</strong>, ${esc(wmoText(w.code))}</span></div>` : '';
+    let now = w ? `<div class="now"><span class="icon">${icon(w.code, w.isDay)}</span><span>${esc(t('weatherNow', { city: L(w.city) }))}: <strong>${num(w.temp)}°C</strong>, ${esc(wmoText(w.code))}</span></div>` : '';
+    if (w && w.air) {
+      const lv = aqiLevel(w.air.aqi);
+      now += `<div class="now"><span class="aqi" style="background:${lv.color}">AQI ${num(w.air.aqi)}</span><span>${esc(t('airLine', { label: lv.label, aqi: num(w.air.aqi), pm: num(w.air.pm25, 1) }))}</span></div>`;
+    }
+    // districts and cities of this region
+    const ds = r.districts || [];
+    const shownDs = state.allDistricts ? ds : ds.slice(0, 8);
+    const districts = ds.length ? `<h3>${esc(t('districts'))}</h3>
+      <table class="districts"><thead><tr><th></th><th>${esc(t('dPeople'))}</th><th>${esc(t('dGrowth'))}</th><th>${esc(t('dSalary'))}</th></tr></thead><tbody>
+      ${shownDs.map(d => `<tr><td>${esc(L(d.names))}</td><td>${big(d.population)}</td>
+        <td class="${d.growth >= 0 ? 'up' : 'down'}">${d.growth == null ? '—' : (d.growth >= 0 ? '+' : '−') + pct(d.growth)}</td>
+        <td>${d.wage ? big(d.wage) : '—'}</td></tr>`).join('')}</tbody></table>
+      ${ds.length > 8 ? `<button type="button" class="link" id="moreDistricts">${esc(state.allDistricts ? t('showLess') : t('showAll', { n: ds.length }))}</button>` : ''}` : '';
     panel.innerHTML = `<h2>${esc(L(r.names))}</h2><p class="capital">${esc(t('capital', { city: L(r.capital) }))}</p>${stats}${now}
-      <div class="chart-box"><canvas id="panelChart" aria-label="${esc(t('popTrend'))}"></canvas></div>`;
+      <div class="chart-box"><canvas id="panelChart" aria-label="${esc(t('popTrend'))}"></canvas></div>${districts}`;
+    const more = $('moreDistricts');
+    if (more) more.addEventListener('click', () => { state.allDistricts = !state.allDistricts; renderPanel(); });
     const pop = r.indicators.population;
     if (pop && pop.series.length > 1) {
       line('panel', 'panelChart', pop.series.map(p => p.period), [{ label: t('popTrend'), data: pop.series.map(p => p.value), color: '#1E9AA0' }], true);
     }
   }
 
+  // ---------- facts, worked out from the data ----------
+  function extremes(key) {
+    const list = state.regions.regions.map(r => ({ r, v: valueOf(r, key, null) })).filter(x => x.v != null && x.v > 0);
+    if (list.length < 2) return null;
+    list.sort((a, b) => b.v - a.v);
+    return { top: list[0], low: list[list.length - 1] };
+  }
+  function renderFacts() {
+    const out = [];
+    const name = x => esc(L(x.r.names));
+    const ind = k => state.regions.indicators.find(i => i.key === k);
+    let e = extremes('population');
+    if (e) out.push(t('factMost', { a: name(e.top), v: big(e.top.v), x: num(e.top.v / e.low.v, 1), b: name(e.low) }));
+    const growth = state.regions.regions.map(r => ({ r, v: r.indicators.population && r.indicators.population.change })).filter(x => x.v != null).sort((a, b) => b.v - a.v)[0];
+    if (growth) out.push(t('factGrowth', { a: name(growth), p: '+' + pct(growth.v) }));
+    e = extremes('wage');
+    if (e) out.push(t('factWage', { a: name(e.top), v: big(e.top.v) + ' ' + esc(L(ind('wage').unit)), x: num(e.top.v / e.low.v, 1), b: name(e.low) }));
+    e = extremes('density');
+    if (e) out.push(t('factDensity', { a: name(e.top), x: num(e.top.v / e.low.v, 0), b: name(e.low) }));
+    e = extremes('urbanShare');
+    if (e) out.push(t('factCities', { a: name(e.top), p: num(e.top.v, 0) + '%', b: name(e.low), q: num(e.low.v, 0) + '%' }));
+    if (state.weather) {
+      const ws = state.weather.cities.filter(c => c.temp != null).sort((a, b) => b.temp - a.temp);
+      if (ws.length > 1) out.push(t('factWarm', { a: esc(L(ws[0].city)), t: num(ws[0].temp), b: esc(L(ws[ws.length - 1].city)), u: num(ws[ws.length - 1].temp) }));
+      const as = state.weather.cities.filter(c => c.air).sort((a, b) => a.air.aqi - b.air.aqi);
+      if (as.length > 1) out.push(t('factAir', { a: esc(L(as[0].city)), x: num(as[0].air.aqi), b: esc(L(as[as.length - 1].city)), y: num(as[as.length - 1].air.aqi) }));
+    }
+    if (state.rates) {
+      const back = rateDaysAgo('USD', 30) || rateDaysAgo('USD', 7);
+      if (back) {
+        const now = state.rates.rates.find(r => r.code === 'USD').perUnit;
+        const ch = (now - back.value) / back.value;
+        out.push(t('factUsd', { dir: t(ch >= 0 ? 'usdUp' : 'usdDown'), p: pct(ch), days: back.days }));
+      }
+    }
+    $('facts').innerHTML = out.map(f => `<li>${f}</li>`).join('');
+  }
+
   // ---------- ranking ----------
   function renderRanking() {
     const ind = currentIndicator();
-    $('rankingTitle').textContent = t('ranking', { label: L(ind.label).toLowerCase() });
+    $('rankingTitle').textContent = t('ranking', { label: L(ind.label).toLowerCase() }) + (state.period ? ` (${state.period})` : '');
     const list = state.regions.regions.map(r => ({ r, v: valueOf(r, ind.key) })).filter(x => x.v != null).sort((a, b) => b.v - a.v);
     const max = Math.max(...list.map(x => x.v), 0);
     const min = Math.min(...list.map(x => x.v), 0);
-    const stops = ind.key === 'temp' ? TEMP_STOPS : DATA_STOPS;
+    const stops = ind.key === 'temp' ? TEMP_STOPS : ind.key === 'air' ? AIR_STOPS : DATA_STOPS;
     $('ranking').innerHTML = list.map(({ r, v }) => {
       const width = max > min ? Math.max(2, (v - Math.min(0, min)) / (max - Math.min(0, min)) * 100) : 100;
       return `<li data-iso="${r.iso}" class="${r.iso === state.selected ? 'selected' : ''}" tabindex="0">
@@ -313,6 +440,51 @@
     // table
     filterRates();
     renderHistory();
+    renderAgo();
+    renderCcyCompare();
+  }
+
+  // the saved rate closest to N days before the latest day (at least N-2 days back)
+  function rateDaysAgo(code, days) {
+    const h = (state.rates && state.rates.history) || {};
+    const dates = Object.keys(h).sort().filter(d => h[d][code] != null);
+    if (dates.length < 2) return null;
+    const last = new Date(dates[dates.length - 1] + 'T12:00:00');
+    let best = null;
+    for (const d of dates) {
+      const diff = Math.round((last - new Date(d + 'T12:00:00')) / 864e5);
+      if (diff >= days - 2 && (!best || Math.abs(diff - days) < Math.abs(best.days - days))) best = { date: d, days: diff, value: h[d][code] };
+    }
+    return best;
+  }
+
+  function renderAgo() {
+    const r = state.rates.rates.find(x => x.code === state.ccy);
+    if (!r) return;
+    const cell = (when, value, base) => `<div><div class="when">${esc(when)}</div><div class="val">100 ${esc(r.code)} = ${num(value * 100, 0)} ${esc(t('soums'))}</div>
+      ${base ? `<div class="${value >= base ? 'down' : 'up'}">${value >= base ? '−' : '+'}${pct((base - value) / value)}</div>` : ''}</div>`;
+    const week = rateDaysAgo(r.code, 7), month = rateDaysAgo(r.code, 30);
+    let html = cell(t('agoToday'), r.perUnit);
+    if (week) html += cell(t('agoWeek'), week.value, r.perUnit);
+    if (month) html += cell(t('agoMonth'), month.value, r.perUnit);
+    if (!week && !month) html += `<p class="note">${esc(t('agoNone'))}</p>`;
+    $('ago').innerHTML = html;
+  }
+
+  const CCY_COLORS = { USD: '#1F3F8F', EUR: '#1E9AA0', RUB: '#A8452B', CNY: '#E0A12E', GBP: '#6B4FA0', KZT: '#3E8E5A', TRY: '#C2577A' };
+  function renderCcyCompare() {
+    const codes = Object.keys(CCY_COLORS).filter(c => state.rates.rates.some(r => r.code === c));
+    $('ccyChips').innerHTML = codes.map(c => `<button type="button" role="checkbox" aria-checked="${state.ccySet.includes(c)}" data-ccy="${c}">${c}</button>`).join('');
+    const h = state.rates.history || {};
+    const days = Object.keys(h).sort();
+    $('ccyBox').hidden = days.length < 2;
+    if (days.length < 2) { destroy('ccy'); $('ccyNote').textContent = t('ccyNoteEmpty'); return; }
+    const sets = state.ccySet.map(c => {
+      const first = days.map(d => h[d][c]).find(v => v != null);
+      return { label: c, color: CCY_COLORS[c] || '#5B6680', data: days.map(d => h[d][c] != null && first ? (h[d][c] / first - 1) * 100 : null) };
+    });
+    line('ccy', 'ccyChart', days.map(d => dateShort(d)), sets);
+    $('ccyNote').textContent = t('ccyNote', { date: dateText(days[0]) });
   }
 
   function convert() {
@@ -335,7 +507,7 @@
     const days = Object.keys(h).sort().filter(d => h[d][state.ccy] != null);
     $('historyTitle').textContent = t('historyTitle', { code: state.ccy });
     $('historyNote').textContent = days.length < 2 ? t('historyEmpty', { n: days.length }) : t('historyNote');
-    line('rate', 'rateChart', days.map(d => dateText(d)), [{ label: state.ccy, data: days.map(d => h[d][state.ccy]), color: '#1F3F8F' }]);
+    line('rate', 'rateChart', days.map(d => dateShort(d)), [{ label: state.ccy, data: days.map(d => h[d][state.ccy]), color: '#1F3F8F' }]);
   }
 
   // ---------- weather ----------
@@ -354,7 +526,8 @@
       return `<article class="wcard">
         <div class="city">${esc(L(c.city))}</div><div class="region">${esc(r ? L(r.names) : '')}</div>
         <div class="main"><span class="icon" aria-hidden="true">${icon(c.code, c.isDay)}</span><span class="temp">${num(c.temp)}°</span><span class="desc">${esc(wmoText(c.code))}</span></div>
-        <div class="facts">${esc(t('feels', { t: num(c.feels) }))}, ${esc(t('humidity', { h: num(c.humidity) }))}, ${esc(t('wind', { w: num(c.wind) }))}</div>
+        <div class="wfacts">${esc(t('feels', { t: num(c.feels) }))}, ${esc(t('humidity', { h: num(c.humidity) }))}, ${esc(t('wind', { w: num(c.wind) }))}</div>
+        ${c.air ? `<p class="air"><span class="aqi" style="background:${aqiLevel(c.air.aqi).color}">AQI ${num(c.air.aqi)}</span> ${esc(aqiLevel(c.air.aqi).label)}, PM2.5 ${num(c.air.pm25, 1)}</p>` : ''}
         <div class="days">${c.days.map((d, i) => `<div><b>${esc(dayName(d.date, i))}</b><span aria-hidden="true">${icon(d.code)}</span>${num(d.max)}° / ${num(d.min)}°</div>`).join('')}</div>
       </article>`;
     }).join('');
@@ -371,10 +544,10 @@
       data: { labels, datasets: sets.map(s => ({ label: s.label, data: s.data, borderColor: s.color, backgroundColor: s.color + '22', fill: sets.length === 1, tension: 0.3, pointRadius: small ? 0 : 3, borderWidth: 2.5, spanGaps: true })) },
       options: {
         responsive: true, maintainAspectRatio: false, animation: { duration: 400 },
-        plugins: { legend: { display: sets.length > 1 }, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${c.parsed.y >= 1e6 ? big(c.parsed.y) : num(c.parsed.y, 2)}` } } },
+        plugins: { legend: { display: sets.length > 1 }, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${name === 'ccy' ? num(c.parsed.y, 2) + '%' : c.parsed.y >= 1e6 ? big(c.parsed.y) : num(c.parsed.y, 2)}` } } },
         scales: {
-          x: { grid: { display: false }, ticks: { maxTicksLimit: small ? 4 : 10, color: '#5B6680' } },
-          y: { grid: { color: '#E3E8EE' }, ticks: { color: '#5B6680', callback: v => Math.abs(v) >= 1e6 ? big(v) : num(v) } },
+          x: { grid: { display: false }, ticks: { maxTicksLimit: small ? 4 : 10, maxRotation: 0, color: '#5B6680' } },
+          y: { grid: { color: '#E3E8EE' }, ticks: { color: '#5B6680', callback: v => name === 'ccy' ? num(v, 1) + '%' : Math.abs(v) >= 1e6 ? big(v) : num(v) } },
         },
       },
     });
@@ -391,6 +564,7 @@
   });
   $('indicatorChips').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
+    stopPlaying(); state.period = null;
     state.indicator = b.dataset.ind; renderMap(); renderRanking();
   });
   const map = $('map');
@@ -404,7 +578,15 @@
   $('cmpB').addEventListener('change', e => { state.cmpB = e.target.value; renderCompare(); });
   $('cmpSwap').addEventListener('click', () => { [state.cmpA, state.cmpB] = [state.cmpB, state.cmpA]; renderCompare(); });
   $('convAmount').addEventListener('input', convert);
-  $('convCcy').addEventListener('change', e => { state.ccy = e.target.value; convert(); renderHistory(); });
+  $('convCcy').addEventListener('change', e => { state.ccy = e.target.value; convert(); renderHistory(); renderAgo(); });
+  $('ccyChips').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const c = b.dataset.ccy;
+    state.ccySet = state.ccySet.includes(c) ? state.ccySet.filter(x => x !== c) : [...state.ccySet, c];
+    renderCcyCompare();
+  });
+  $('play').addEventListener('click', togglePlay);
+  $('period').addEventListener('input', e => { stopPlaying(); setPeriod(Number(e.target.value)); });
   $('rateSearch').addEventListener('input', filterRates);
 
   if (!['map', 'compare', 'rates', 'weather'].includes(state.tab)) state.tab = 'map';

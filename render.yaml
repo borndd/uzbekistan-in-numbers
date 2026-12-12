@@ -1,0 +1,13 @@
+# Render.com blueprint: free web service for "Uzbekistan in Numbers".
+# Render → New → Blueprint → pick this GitHub repo. It runs npm install, then npm start.
+services:
+  - type: web
+    name: uzbekistan-in-numbers
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"

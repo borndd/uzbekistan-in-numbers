@@ -41,12 +41,33 @@ function sdmx(kind) {
     if (kind === 'urban') rows.push(row(reg.soato, names, (i, n) => pop * urbanShare / Math.pow(1 + growth, n - 1 - i)));
     if (kind === 'density') rows.push(row(reg.soato, names, (i, n) => pop * 1000 / area * (1 - (n - 1 - i) * 0.004)));
     if (kind === 'grp') rows.push(row(reg.soato, names, (i, n) => grp / Math.pow(1.17, n - 1 - i)));
+    const wage = reg.soato === '1726' ? 8700000 : reg.soato === '1712' ? 7300000 : 4200000 + seeded(reg.soato, 'w') * 1400000;
+    if (kind === 'wage') rows.push(row(reg.soato, names, (i, n) => wage / Math.pow(1.16, n - 1 - i)));
+    if (kind === 'employment') rows.push(row(reg.soato, names, (i, n) => 62 + seeded(reg.soato, 'e') * 12 + i * 0.2));
+    // a few sample districts per region (codes start with the region code, like the real data)
+    if (kind === 'population' || kind === 'wage') {
+      const parts = [
+        { en: `${reg.capital.en} city`, uz: `${reg.capital.uz} shahri`, ru: `город ${reg.capital.ru}`, share: 0.22 },
+        { en: 'Central district', uz: 'Markaziy tumani', ru: 'Центральный район', share: 0.18 },
+        { en: 'Northern district', uz: 'Shimoliy tumani', ru: 'Северный район', share: 0.14 },
+        { en: 'Southern district', uz: 'Janubiy tumani', ru: 'Южный район', share: 0.11 },
+        { en: 'River district', uz: 'Daryo bo‘yi tumani', ru: 'Приречный район', share: 0.08 },
+      ];
+      parts.forEach((d, k) => {
+        const code = reg.soato + String(201 + k);
+        const dn = { uz: d.uz, ru: d.ru, en: d.en };
+        if (kind === 'population') rows.push(row(code, dn, (i, n) => pop * d.share / Math.pow(1 + growth + k * 0.002, n - 1 - i)));
+        else rows.push(row(code, dn, (i, n) => wage * (1.15 - k * 0.08) / Math.pow(1.16, n - 1 - i)));
+      });
+    }
   }
   const country = { uz: 'O‘zbekiston Respublikasi', ru: 'Республика Узбекистан', en: 'Republic of Uzbekistan' };
   if (kind === 'population') rows.unshift(row(COUNTRY_SOATO, country, (i, n) => total / Math.pow(1.02, n - 1 - i)));
   if (kind === 'urban') rows.unshift(row(COUNTRY_SOATO, country, (i, n) => totalUrban / Math.pow(1.02, n - 1 - i)));
   if (kind === 'density') rows.unshift(row(COUNTRY_SOATO, country, (i, n) => total * 1000 / totalArea));
   if (kind === 'grp') rows.unshift(row(COUNTRY_SOATO, country, (i, n) => 55000 / Math.pow(1.17, n - 1 - i)));
+  if (kind === 'wage') rows.unshift(row(COUNTRY_SOATO, country, (i, n) => 6400000 / Math.pow(1.16, n - 1 - i)));
+  if (kind === 'employment') rows.unshift(row(COUNTRY_SOATO, country, (i, n) => 68 + i * 0.2));
   return [{ metadata: [], data: rows }];
 }
 
@@ -81,14 +102,39 @@ function weather() {
   });
 }
 
+function air() {
+  return REGIONS.map(r => {
+    const aqi = Math.round(35 + seeded(r.soato, 'a') * 140 + (r.soato === '1726' ? 40 : 0));
+    return { current: { us_aqi: aqi, pm2_5: Math.round(aqi * 0.42 * 10) / 10, pm10: Math.round(aqi * 0.7) } };
+  });
+}
+
 async function demoFetch(url) {
   if (url.includes('sdmx_data_246')) return sdmx('population');
   if (url.includes('sdmx_data_244')) return sdmx('urban');
   if (url.includes('sdmx_data_4519')) return sdmx('density');
   if (url.includes('sdmx_data_660')) return sdmx('grp');
+  if (url.includes('sdmx_data_500')) return sdmx('wage');
+  if (url.includes('sdmx_data_1311')) return sdmx('employment');
+  if (url.includes('air-quality-api')) return air();
   if (url.includes('cbu.uz')) return rates();
   if (url.includes('open-meteo')) return weather();
   throw new Error('demo: no sample data for ' + url);
 }
 
-module.exports = { demoFetch };
+/** 45 days of made-up past rates (DEMO only), so the currency charts have lines to show. */
+function demoHistory() {
+  const base = { USD: 12172.12, EUR: 14150.3, RUB: 152.4, CNY: 1688.2, GBP: 16420.5, KZT: 23.9, TRY: 301.7 };
+  const out = {};
+  for (let d = 45; d >= 1; d--) {
+    const date = new Date(Date.now() - d * 864e5).toISOString().slice(0, 10);
+    out[date] = {};
+    for (const [c, v] of Object.entries(base)) {
+      const drift = c === 'RUB' ? 0.0012 : c === 'TRY' ? 0.0016 : 0.0004;
+      out[date][c] = Math.round(v * (1 - drift * d + Math.sin(d / 4 + c.length) * 0.004) * 100) / 100;
+    }
+  }
+  return out;
+}
+
+module.exports = { demoFetch, demoHistory };

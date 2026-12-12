@@ -22,6 +22,12 @@ const INDICATORS = [
   { key: 'grpPerCapita', id: 660, digits: 0, multiply: 1000,
     label: { en: 'GRP per person', uz: 'Aholi jon boshiga YaHM', ru: 'ВРП на душу населения' },
     unit: { en: 'soums', uz: 'so‘m', ru: 'сумов' } },
+  { key: 'wage', id: 500, digits: 0, districts: true,
+    label: { en: 'Average salary', uz: 'O‘rtacha ish haqi', ru: 'Средняя зарплата' },
+    unit: { en: 'soums a month', uz: 'so‘m / oy', ru: 'сумов в месяц' } },
+  { key: 'employment', id: 1311, digits: 1,
+    label: { en: 'Employment rate', uz: 'Bandlik darajasi', ru: 'Уровень занятости' },
+    unit: { en: '% of working age', uz: 'mehnatga layoqatlilarning %', ru: '% трудоспособных' } },
 ];
 
 // "2026", "2026-Q1" -> sortable period keys
@@ -79,6 +85,29 @@ function summary(row, indicator) {
   };
 }
 
+/** Districts and cities inside a region (their codes start with the region's code). */
+function districtsOf(parsed, regionRow) {
+  const pop = parsed.population, wage = parsed.wage;
+  if (!pop || !regionRow) return [];
+  const out = [];
+  for (const row of pop.values()) {
+    if (row.code.length <= 4 || !row.code.startsWith(regionRow.code) || row.series.length === 0) continue;
+    const last = row.series[row.series.length - 1], prev = row.series[row.series.length - 2];
+    const w = wage && wage.get(row.code);
+    const wl = w && w.series.length ? w.series[w.series.length - 1] : null;
+    out.push({
+      code: row.code,
+      names: row.names,
+      population: last.value * 1000,
+      period: last.period,
+      growth: prev ? (last.value - prev.value) / prev.value : null,
+      wage: wl ? wl.value : null,
+      wagePeriod: wl ? wl.period : null,
+    });
+  }
+  return out.sort((a, b) => b.population - a.population);
+}
+
 /** Downloads every indicator and builds one object per region (+ the whole country). */
 async function loadRegions(fetchJson = getJson) {
   const results = await Promise.allSettled(INDICATORS.map(ind => fetchJson(BASE + ind.id + '.json')));
@@ -99,19 +128,29 @@ async function loadRegions(fetchJson = getJson) {
       if (row && !names && row.names.en) names = row.names;
       indicators[ind.key] = summary(row, ind);
     }
-    // share of people living in cities, from urban / total
+    // share of people living in cities, from urban / total, for every year both exist
     const pop = indicators.population, urb = indicators.urban;
-    indicators.urbanShare = pop && urb && pop.period === urb.period ? { value: urb.value / pop.value * 100, period: pop.period, digits: 1 } : null;
+    if (pop && urb) {
+      const series = urb.series
+        .map(u => { const p = pop.series.find(x => x.period === u.period); return p ? { period: u.period, value: u.value / p.value * 100 } : null; })
+        .filter(Boolean);
+      const last = series[series.length - 1], prev = series[series.length - 2];
+      indicators.urbanShare = last ? { value: last.value, period: last.period, change: prev ? (last.value - prev.value) / prev.value : null, series, digits: 1 } : null;
+    } else indicators.urbanShare = null;
     delete indicators.urban;
     return { names: names || fallbackNames, indicators };
   };
 
-  const regions = REGIONS.map(region => ({
-    iso: region.iso,
-    soato: region.soato,
-    capital: region.capital,
-    ...build(rows => findRow(rows, region), region.names),
-  }));
+  const regions = REGIONS.map(region => {
+    const popRow = parsed.population ? findRow(parsed.population, region) : null;
+    return {
+      iso: region.iso,
+      soato: region.soato,
+      capital: region.capital,
+      ...build(rows => findRow(rows, region), region.names),
+      districts: districtsOf(parsed, popRow),
+    };
+  });
   const country = build(rows => rows.get(COUNTRY_SOATO) || null, { en: 'Uzbekistan', uz: 'O‘zbekiston', ru: 'Узбекистан' });
 
   return {

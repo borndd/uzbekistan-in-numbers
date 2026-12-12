@@ -72,6 +72,12 @@ main { padding: 24px clamp(16px, 4vw, 48px) 40px; max-width: 1280px; }
 }
 .chips button[aria-checked="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
 
+/* time slider */
+.timeline { display: flex; align-items: center; gap: 14px; margin: 4px 0 12px; max-width: 640px; }
+.play { width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--cobalt); color: #fff; cursor: pointer; font-size: 0.95rem; flex: none; }
+.timeline input[type=range] { flex: 1; accent-color: var(--cobalt); }
+.period-label { font-family: var(--serif); font-size: 1.5rem; min-width: 4.5ch; color: var(--cobalt-deep); }
+
 .map-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; align-items: start; }
 .map-wrap { position: relative; margin: 0; }
 #map { width: 100%; height: auto; display: block; overflow: visible; }
@@ -104,6 +110,32 @@ main { padding: 24px clamp(16px, 4vw, 48px) 40px; max-width: 1280px; }
 .panel .chart-box { height: 150px; margin-top: 12px; }
 .panel .now { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
 .panel .now .icon { font-size: 1.8rem; }
+
+/* districts in the region panel */
+.panel h3 { font-family: var(--serif); font-size: 1.1rem; margin: 18px 0 6px; }
+.districts { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+.districts th { text-align: right; padding-left: 10px !important; color: var(--muted); font-weight: 400; padding: 4px 0; }
+.districts th:first-child, .districts td:first-child { text-align: left; }
+.districts td { padding: 5px 0 5px 10px; border-top: 1px solid var(--line); text-align: right; }
+.districts td:first-child { padding-right: 8px; }
+.link { background: none; border: 0; color: var(--cobalt); cursor: pointer; padding: 6px 0; text-decoration: underline; }
+
+/* facts */
+.facts { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px 32px; max-width: 1100px; }
+.facts li { padding: 10px 0 10px 16px; border-left: 3px solid var(--turquoise); line-height: 1.45; }
+.facts li:nth-child(3n+2) { border-left-color: var(--saffron); }
+.facts li:nth-child(3n) { border-left-color: var(--cobalt); }
+.facts b { font-family: var(--serif); font-size: 1.1rem; }
+
+/* air quality badge */
+.aqi { display: inline-block; white-space: nowrap; padding: 1px 8px; border-radius: 999px; font-size: 0.8rem; font-weight: 600; color: var(--ink); }
+.wcard .air { font-size: 0.85rem; margin: 0 0 10px; }
+
+/* then and now */
+.ago { display: flex; flex-wrap: wrap; gap: 10px 40px; }
+.ago div { min-width: 200px; }
+.ago .when { color: var(--muted); font-size: 0.85rem; }
+.ago .val { font-family: var(--serif); font-size: 1.4rem; }
 
 /* ranking: one row per region, bar length = value */
 .ranking { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; max-width: 880px; }
@@ -160,7 +192,7 @@ main { padding: 24px clamp(16px, 4vw, 48px) 40px; max-width: 1280px; }
 .wcard .icon { font-size: 2.2rem; }
 .wcard .temp { font-family: var(--serif); font-size: 2.4rem; line-height: 1; }
 .wcard .desc { color: var(--muted); font-size: 0.9rem; }
-.wcard .facts { font-size: 0.85rem; color: var(--muted); margin: 6px 0 10px; }
+.wcard .wfacts { font-size: 0.85rem; color: var(--muted); margin: 6px 0 10px; }
 .wcard .days { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; border-top: 1px solid var(--line); padding-top: 10px; font-size: 0.85rem; text-align: center; }
 .wcard .days b { display: block; font-weight: 600; }
 .wcard .days span { display: block; font-size: 1.35rem; line-height: 1.5; }
@@ -183,3 +215,10 @@ main { padding: 24px clamp(16px, 4vw, 48px) 40px; max-width: 1280px; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+
+/* hidden must win over display:flex / block on these boxes */
+[hidden] { display: none !important; }
+.districts { width: 100%; font-size: 13px; }
+.districts th { font-size: 11px; padding-left: 6px !important; }
+.districts td { padding-left: 6px; }
+.districts td:first-child { padding-left: 0; }

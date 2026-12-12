@@ -110,3 +110,28 @@ test('API answers in demo mode', async () => {
     server.close();
   }
 });
+
+test('districts: each region gets its own districts, sorted by population, with salary', async () => {
+  const data = await loadRegions(demoFetch);
+  const sam = data.regions.find(r => r.iso === 'UZ-SA');
+  assert.ok(sam.districts.length > 0);
+  assert.ok(sam.districts.every(d => d.code.startsWith(sam.soato) && d.code.length > 4));
+  for (let i = 1; i < sam.districts.length; i++) assert.ok(sam.districts[i - 1].population >= sam.districts[i].population);
+  assert.ok(sam.districts[0].population > 1000, 'population is in people, not thousands');
+  assert.ok(sam.districts.some(d => d.wage > 0));
+});
+
+test('salary and employment are new indicators; living in cities has a series', async () => {
+  const data = await loadRegions(demoFetch);
+  const tk = data.regions.find(r => r.iso === 'UZ-TK');
+  assert.ok(tk.indicators.wage.value > 100000);
+  assert.ok(tk.indicators.employment.value > 0 && tk.indicators.employment.value <= 100);
+  assert.ok(tk.indicators.urbanShare.series.length > 1);
+});
+
+test('air quality is added to each weather centre', async () => {
+  const { loadWeather } = require('../src/sources/weather');
+  const w = await loadWeather(demoFetch);
+  assert.equal(w.cities.length, 14);
+  assert.ok(w.cities.every(c => c.air && c.air.aqi >= 0 && c.air.pm25 >= 0));
+});

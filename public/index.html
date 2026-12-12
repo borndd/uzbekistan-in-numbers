@@ -47,6 +47,11 @@
         </div>
         <div class="chips" id="indicatorChips" role="radiogroup"></div>
       </div>
+      <div class="timeline" id="timeline" hidden>
+        <button type="button" class="play" id="play" aria-label="Play">▶</button>
+        <input type="range" id="period" min="0" max="0" step="1" aria-label="Year">
+        <span class="period-label" id="periodLabel"></span>
+      </div>
       <div class="map-layout">
         <figure class="map-wrap">
           <svg id="map" role="img" aria-label="Map of Uzbekistan's regions"></svg>
@@ -57,6 +62,8 @@
           <p class="hint" data-i18n="pickRegion">Choose a region on the map to see its numbers.</p>
         </aside>
       </div>
+      <h2 class="section-title" data-i18n="factsTitle">Did you know?</h2>
+      <ul class="facts" id="facts"></ul>
       <h2 class="section-title" id="rankingTitle"></h2>
       <ol class="ranking" id="ranking"></ol>
     </section>
@@ -95,6 +102,12 @@
           <p class="note" id="historyNote"></p>
         </div>
       </div>
+      <h2 class="section-title" data-i18n="agoTitle">Then and now</h2>
+      <div class="ago" id="ago"></div>
+      <h2 class="section-title" data-i18n="compareCcyTitle">Currencies compared</h2>
+      <div class="chips" id="ccyChips"></div>
+      <div class="chart-box" id="ccyBox"><canvas id="ccyChart"></canvas></div>
+      <p class="note" id="ccyNote"></p>
       <h2 class="section-title" data-i18n="allRates">All currencies</h2>
       <input type="search" id="rateSearch" class="search" data-i18n-placeholder="search" placeholder="Find a currency">
       <table class="rates-table" id="ratesTable"></table>

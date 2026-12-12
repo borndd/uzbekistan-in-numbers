@@ -13,7 +13,7 @@ const { getJson } = require('./src/http');
 const { loadRegions } = require('./src/sources/stat');
 const { loadRates } = require('./src/sources/cbu');
 const { loadWeather } = require('./src/sources/weather');
-const { demoFetch } = require('./src/demo');
+const { demoFetch, demoHistory } = require('./src/demo');
 
 const DEMO = process.env.DEMO === '1' || process.argv.includes('--demo');
 const PORT = Number(process.env.PORT) || 3000;
@@ -37,9 +37,11 @@ function api(key, ttl, loader) {
 }
 
 // bump the version when the shape of the saved data changes, so old saved files are not used
-app.get('/api/regions', api('regions-v2', 12 * HOUR, loadRegions));
-app.get('/api/rates', api('rates', HOUR, loadRates));
-app.get('/api/weather', api('weather', 15 * 60 * 1000, loadWeather));
+app.get('/api/regions', api('regions-v3', 12 * HOUR, loadRegions));
+app.get('/api/rates', api('rates', HOUR, DEMO
+  ? async f => { const r = await loadRates(f); r.history = { ...demoHistory(), ...r.history }; return r; }   // demo: sample past days
+  : loadRates));
+app.get('/api/weather', api('weather-v2', 15 * 60 * 1000, loadWeather));
 app.get('/api/health', (req, res) => res.json({ ok: true, demo: DEMO }));
 
 app.use('/vendor/chart.js', express.static(path.join(__dirname, 'node_modules', 'chart.js', 'dist')));
